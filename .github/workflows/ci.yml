@@ -97,5 +97,4 @@ jobs:
           latest_digest=$(awk '/digest: sha256:/ {print $3}' push-latest.log)
           [[ "$sha_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           test "$sha_digest" = "$latest_digest"
-          printf 'Published manifest digest: %s
-' "$sha_digest"
+          printf 'Published manifest digest: %s\n' "$sha_digest"
