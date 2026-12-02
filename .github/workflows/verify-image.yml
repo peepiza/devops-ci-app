@@ -1,0 +1,46 @@
+name: Verify published GHCR image
+on:
+  workflow_dispatch:
+    inputs:
+      image_sha:
+        description: Full SHA of published image
+        required: true
+        type: string
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      IMAGE: ghcr.io/peepiza/devops-ci-app
+      IMAGE_SHA: ${{ inputs.image_sha }}
+    steps:
+      - name: Pull and test both published tags anonymously
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test_tag() {
+            local tag="$1" name="$2" port="$3" health
+            printf '\n$ docker pull %s:%s\n' "$IMAGE" "$tag"
+            timeout 80s docker pull "$IMAGE:$tag"
+            docker run -d --name "$name" -p "127.0.0.1:$port:5000" "$IMAGE:$tag"
+            trap "docker logs '$name'; docker rm -f '$name'" EXIT
+            printf '$ curl --fail http://127.0.0.1:%s/health\n' "$port"
+            health=$(curl --fail --silent --show-error --connect-timeout 2 --max-time 5 --retry 8 --retry-connrefused --retry-delay 1 --retry-max-time 20 "http://127.0.0.1:$port/health")
+            printf '%s\n' "$health"
+            python3 -c 'import json, sys; assert json.loads(sys.argv[1]) == {"status": "ok"}' "$health"
+            printf '$ docker exec %s id\n' "$name"
+            docker exec "$name" id
+            test "$(docker exec "$name" id -un)" = app
+            test "$(docker exec "$name" id -u)" -ne 0
+            docker logs "$name"
+            docker rm -f "$name"
+            trap - EXIT
+          }
+          test_tag latest ci-app 5001
+          test_tag "$IMAGE_SHA" ci-app-sha 5002
+          latest_id=$(docker image inspect --format '{{.Id}}' "$IMAGE:latest")
+          sha_id=$(docker image inspect --format '{{.Id}}' "$IMAGE:$IMAGE_SHA")
+          test "$latest_id" = "$sha_id"
+          printf '\nBoth tags loaded the same image ID: %s\n' "$sha_id"
