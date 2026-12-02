@@ -27,7 +27,7 @@ jobs:
             docker run -d --name "$name" -p "127.0.0.1:$port:5000" "$IMAGE:$tag"
             trap "docker logs '$name'; docker rm -f '$name'" EXIT
             printf '$ curl --fail http://127.0.0.1:%s/health\n' "$port"
-            health=$(curl --fail --silent --show-error --connect-timeout 2 --max-time 5 --retry 8 --retry-connrefused --retry-delay 1 --retry-max-time 20 "http://127.0.0.1:$port/health")
+            health=$(curl --fail --silent --show-error --connect-timeout 2 --max-time 5 --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 "http://127.0.0.1:$port/health")
             printf '%s\n' "$health"
             python3 -c 'import json, sys; assert json.loads(sys.argv[1]) == {"status": "ok"}' "$health"
             printf '$ docker exec %s id\n' "$name"
